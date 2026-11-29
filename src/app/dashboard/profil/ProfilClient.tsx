@@ -29,6 +29,7 @@ export default function ProfilClient({ profile: initialProfile }: { profile: any
     { icon: 'wallet', label: 'Mes transactions', href: '/dashboard/profil/transactions', color: 'text-emerald-600', bg: 'bg-emerald-50' },
     { icon: 'shield', label: 'Sécurité & Confidentialité', href: '/dashboard/profil/securite', color: 'text-amber-600', bg: 'bg-amber-50' },
     { icon: 'support', label: 'Service Client', href: '/dashboard/profil/support', color: 'text-indigo-600', bg: 'bg-indigo-50', badge: '24/7' },
+    { icon: 'support', label: 'Mes demandes (tickets)', href: '/dashboard/support', color: 'text-indigo-600', bg: 'bg-indigo-50', badge: '24/7' },
   ]
 
   const getIcon = (name: string) => {

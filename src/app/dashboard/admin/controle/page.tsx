@@ -5,10 +5,11 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { MoneyTab, WithdrawalsTab, AlertsTab, GrowthTab, CommsTab, ErrorsTab, srcLabel, type Ctx } from './extras'
+import { SupportTab, TeamTab } from './extras2'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-type Tab = 'overview' | 'money' | 'withdrawals' | 'alerts' | 'suspects' | 'users' | 'growth' | 'comms' | 'errors' | 'journal'
+type Tab = 'overview' | 'money' | 'withdrawals' | 'alerts' | 'suspects' | 'users' | 'growth' | 'support' | 'comms' | 'errors' | 'team' | 'journal'
 type ActionKind = 'restrict' | 'suspend' | 'block' | 'unban' | 'logout' | 'global'
 type Action = { kind: ActionKind; ids: string[]; feature?: string; label?: string }
 
@@ -35,6 +36,11 @@ const FILTERS = [
   { id: 'premium', label: 'Premium' },
   { id: 'new24h', label: 'Nouveaux 24 h' },
 ]
+const ALL_PERMS = ['overview', 'money', 'money_write', 'withdrawals', 'alerts', 'users_read', 'users_act', 'users_block', 'suspects', 'growth', 'comms', 'errors', 'audit', 'support', 'reports', 'team']
+const TAB_PERM: Record<Tab, string[]> = {
+  overview: ['overview'], money: ['money'], withdrawals: ['withdrawals'], alerts: ['alerts'], suspects: ['suspects'], users: ['users_read'],
+  growth: ['growth'], support: ['support', 'reports'], comms: ['comms'], errors: ['errors'], team: ['team'], journal: ['audit'],
+}
 const FEED_ICON: Record<string, string> = { signup: '👤', task: '✅', diffusion: '📢', withdrawal: '💸', payment: '💳', admin: '🛡️' }
 
 const fmt = (n: unknown) => Math.round(Number(n) || 0).toLocaleString('fr-FR')
@@ -59,6 +65,9 @@ export default function ControlTowerPage() {
 
   const [ready, setReady] = useState(false)
   const [adminId, setAdminId] = useState('')
+  const [perms, setPerms] = useState<string[]>([])
+  const has = (p: string) => perms.includes(p)
+  const canSee = (t: Tab) => TAB_PERM[t].some((p) => perms.includes(p))
   const [alertCount, setAlertCount] = useState(0)
   const [tab, setTab] = useState<Tab>('overview')
   const [version, setVersion] = useState(0)
@@ -108,8 +117,17 @@ export default function ControlTowerPage() {
         data: { session },
       } = await supabase.auth.getSession()
       if (!session) return router.replace('/login')
-      const { data: prof } = await supabase.from('profiles').select('role, is_admin').eq('id', session.user.id).single()
-      if (!prof || (prof.role !== 'admin' && !prof.is_admin)) return router.replace('/dashboard')
+      let p: string[] = []
+      const { data: mine, error: permErr } = await supabase.rpc('control_my_perms')
+      if (!permErr && mine) {
+        p = Array.isArray(mine.perms) ? mine.perms : []
+      } else {
+        // partie 3 pas encore installée : ancien contrôle (administrateurs uniquement)
+        const { data: prof } = await supabase.from('profiles').select('role, is_admin').eq('id', session.user.id).single()
+        if (prof && (prof.role === 'admin' || prof.is_admin)) p = ALL_PERMS
+      }
+      if (p.length === 0) return router.replace('/dashboard')
+      setPerms(p)
       setAdminId(session.user.id)
       setReady(true)
     })()
@@ -255,7 +273,8 @@ export default function ControlTowerPage() {
       </div>
     )
 
-  const ctx: Ctx = { rpc, flash, openUser: setDrawerId, version, bump: () => setVersion((v) => v + 1), adminId }
+  const ctx: Ctx = { rpc, flash, openUser: setDrawerId, version, bump: () => setVersion((v) => v + 1), adminId, perms }
+  const AdminLink = ({ href, children }: { href: string; children: React.ReactNode }) => (has('team') ? <Link href={href} className="block">{children}</Link> : <div>{children}</div>)
   const o = overview || {}
   const Kpi = ({ label, value, sub, tone = 'slate' }: { label: string; value: string; sub?: string; tone?: string }) => (
     <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
@@ -320,10 +339,12 @@ export default function ControlTowerPage() {
               ['suspects', `Suspects${suspects.length ? ` (${suspects.length})` : ''}`],
               ['users', 'Utilisateurs'],
               ['growth', 'Croissance'],
+              ['support', 'Support'],
               ['comms', 'Communication'],
               ['errors', 'Erreurs'],
+              ['team', 'Équipe'],
               ['journal', 'Journal'],
-            ] as [Tab, string][]).map(([id, label]) => (
+            ] as [Tab, string][]).filter(([id]) => canSee(id)).map(([id, label]) => (
               <button key={id} onClick={() => setTab(id)} className={`shrink-0 px-4 py-2 rounded-xl text-xs font-bold ${tab === id ? 'bg-slate-900 text-white' : id === 'alerts' && alertCount > 0 ? 'bg-red-50 border border-red-200 text-red-700' : 'bg-white border border-slate-200 text-slate-600'}`}>{label}</button>
             ))}
           </div>
@@ -357,15 +378,15 @@ export default function ControlTowerPage() {
             <div>
               <p className="text-xs font-black text-slate-500 uppercase mb-2">À valider</p>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                <Link href="/dashboard/admin/retraits" className="block"><Kpi label="Retraits" value={fmt(o.withdrawals_pending)} sub={`${fmt(o.withdrawals_pending_amount)} F`} tone={Number(o.withdrawals_pending) > 0 ? 'amber' : 'slate'} /></Link>
-                <Link href="/dashboard/admin/taches" className="block"><Kpi label="Preuves tâches" value={fmt(o.task_proofs_pending)} tone={Number(o.task_proofs_pending) > 0 ? 'amber' : 'slate'} /></Link>
-                <Link href="/dashboard/admin/preuves" className="block"><Kpi label="Preuves diffusion" value={fmt(o.ad_proofs_pending)} tone={Number(o.ad_proofs_pending) > 0 ? 'amber' : 'slate'} /></Link>
-                <Link href="/dashboard/admin/annonces" className="block"><Kpi label="Campagnes" value={fmt(o.campaigns_pending)} tone={Number(o.campaigns_pending) > 0 ? 'amber' : 'slate'} /></Link>
+                <AdminLink href="/dashboard/admin/retraits"><Kpi label="Retraits" value={fmt(o.withdrawals_pending)} sub={`${fmt(o.withdrawals_pending_amount)} F`} tone={Number(o.withdrawals_pending) > 0 ? 'amber' : 'slate'} /></AdminLink>
+                <AdminLink href="/dashboard/admin/taches"><Kpi label="Preuves tâches" value={fmt(o.task_proofs_pending)} tone={Number(o.task_proofs_pending) > 0 ? 'amber' : 'slate'} /></AdminLink>
+                <AdminLink href="/dashboard/admin/preuves"><Kpi label="Preuves diffusion" value={fmt(o.ad_proofs_pending)} tone={Number(o.ad_proofs_pending) > 0 ? 'amber' : 'slate'} /></AdminLink>
+                <AdminLink href="/dashboard/admin/annonces"><Kpi label="Campagnes" value={fmt(o.campaigns_pending)} tone={Number(o.campaigns_pending) > 0 ? 'amber' : 'slate'} /></AdminLink>
               </div>
             </div>
 
             {/* INTERRUPTEURS GLOBAUX */}
-            <section className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+            {has('money_write') && (            <section className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
               <p className="text-sm font-black text-slate-900 mb-1">Interrupteurs globaux</p>
               <p className="text-[11px] text-slate-500 mb-3">Couper une fonction pour <strong>tout le monde</strong> (ex. geler les retraits pendant une enquête). Elle est bloquée côté serveur.</p>
               <div className="divide-y divide-slate-100">
@@ -387,7 +408,7 @@ export default function ControlTowerPage() {
                   )
                 })}
               </div>
-            </section>
+            </section>)}
 
             {/* SANTÉ */}
             <section className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
@@ -467,11 +488,11 @@ export default function ControlTowerPage() {
                     </ul>
                     <div className="grid grid-cols-2 gap-2 mt-4">
                       <button onClick={() => setDrawerId(s.id)} className="py-2.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold">Voir la fiche</button>
-                      <button onClick={() => setAction({ kind: 'restrict', ids: [s.id] })} className="py-2.5 rounded-lg bg-amber-100 text-amber-800 text-xs font-bold">Restreindre</button>
-                      <button onClick={() => setAction({ kind: 'suspend', ids: [s.id] })} className="py-2.5 rounded-lg bg-orange-100 text-orange-800 text-xs font-bold">Suspendre</button>
-                      <button onClick={() => setAction({ kind: 'block', ids: [s.id] })} className="py-2.5 rounded-lg bg-red-100 text-red-700 text-xs font-bold">Bloquer</button>
+                      {has('users_act') && <button onClick={() => setAction({ kind: 'restrict', ids: [s.id] })} className="py-2.5 rounded-lg bg-amber-100 text-amber-800 text-xs font-bold">Restreindre</button>}
+                      {has('users_act') && <button onClick={() => setAction({ kind: 'suspend', ids: [s.id] })} className="py-2.5 rounded-lg bg-orange-100 text-orange-800 text-xs font-bold">Suspendre</button>}
+                      {has('users_block') && <button onClick={() => setAction({ kind: 'block', ids: [s.id] })} className="py-2.5 rounded-lg bg-red-100 text-red-700 text-xs font-bold">Bloquer</button>}
                     </div>
-                    <button onClick={() => dismiss(s.id)} className="w-full mt-2 py-2 rounded-lg text-[11px] font-bold text-slate-500 border border-slate-200">Ce n&apos;est pas suspect (écarter 30 jours)</button>
+                    {has('users_act') && <button onClick={() => dismiss(s.id)} className="w-full mt-2 py-2 rounded-lg text-[11px] font-bold text-slate-500 border border-slate-200">Ce n&apos;est pas suspect (écarter 30 jours)</button>}
                   </div>
                 ))}
               </div>
@@ -489,7 +510,7 @@ export default function ControlTowerPage() {
               ))}
             </div>
 
-            {selected.length > 0 && (
+            {selected.length > 0 && has('users_act') && (
               <div className="sticky top-[6.5rem] z-20 bg-slate-900 text-white rounded-2xl p-3 shadow-xl">
                 <div className="flex items-center justify-between mb-2">
                   <p className="text-xs font-bold">{selected.length} sélectionné(s)</p>
@@ -498,7 +519,7 @@ export default function ControlTowerPage() {
                 <div className="grid grid-cols-4 gap-2">
                   <button onClick={() => setAction({ kind: 'restrict', ids: selected })} className="py-2 rounded-lg bg-amber-500 text-xs font-bold">Restreindre</button>
                   <button onClick={() => setAction({ kind: 'suspend', ids: selected })} className="py-2 rounded-lg bg-orange-500 text-xs font-bold">Suspendre</button>
-                  <button onClick={() => setAction({ kind: 'block', ids: selected })} className="py-2 rounded-lg bg-red-500 text-xs font-bold">Bloquer</button>
+                  {has('users_block') ? <button onClick={() => setAction({ kind: 'block', ids: selected })} className="py-2 rounded-lg bg-red-500 text-xs font-bold">Bloquer</button> : <span />}
                   <button onClick={() => setAction({ kind: 'unban', ids: selected })} className="py-2 rounded-lg bg-emerald-500 text-xs font-bold">Réhabiliter</button>
                 </div>
               </div>
@@ -536,6 +557,8 @@ export default function ControlTowerPage() {
         {tab === 'withdrawals' && <WithdrawalsTab {...ctx} />}
         {tab === 'alerts' && <AlertsTab {...ctx} />}
         {tab === 'growth' && <GrowthTab {...ctx} />}
+        {tab === 'support' && <SupportTab {...ctx} />}
+        {tab === 'team' && <TeamTab {...ctx} />}
         {tab === 'comms' && <CommsTab {...ctx} />}
         {tab === 'errors' && <ErrorsTab {...ctx} />}
 
@@ -560,14 +583,14 @@ export default function ControlTowerPage() {
         )}
       </div>
 
-      {drawerId && <UserDrawer id={drawerId} version={version} rpc={rpc} onClose={() => setDrawerId(null)} onAction={setAction} onLift={liftRestriction} />}
+      {drawerId && <UserDrawer id={drawerId} version={version} rpc={rpc} perms={perms} onClose={() => setDrawerId(null)} onAction={setAction} onLift={liftRestriction} />}
       {action && <ActionModal action={action} rpc={rpc} onClose={() => setAction(null)} onDone={done} onError={(m) => flash(m, false)} />}
     </main>
   )
 }
 
 /* ───────────────────────── Fiche utilisateur 360° ───────────────────────── */
-function UserDrawer({ id, version, rpc, onClose, onAction, onLift }: { id: string; version: number; rpc: (n: string, p?: Record<string, unknown>) => Promise<any>; onClose: () => void; onAction: (a: Action) => void; onLift: (id: string, feature: string) => void }) {
+function UserDrawer({ id, version, rpc, perms, onClose, onAction, onLift }: { id: string; version: number; perms: string[]; rpc: (n: string, p?: Record<string, unknown>) => Promise<any>; onClose: () => void; onAction: (a: Action) => void; onLift: (id: string, feature: string) => void }) {
   const [u, setU] = useState<any>(null)
   const [err, setErr] = useState<string | null>(null)
   const [ledger, setLedger] = useState<any[]>([])
@@ -598,6 +621,8 @@ function UserDrawer({ id, version, rpc, onClose, onAction, onLift }: { id: strin
     }
   }, [id, version, rpc])
 
+  const canAct = perms.includes('users_act')
+  const canBlock = perms.includes('users_block')
   const banned = u?.banned_until && new Date(u.banned_until) > new Date()
   const restrictionOf = (f: string) => (u?.restrictions || []).find((r: any) => r.feature === f)
   const accountRestriction = restrictionOf('account')
@@ -626,17 +651,17 @@ function UserDrawer({ id, version, rpc, onClose, onAction, onLift }: { id: strin
               {accountRestriction?.reason ? ` — « ${accountRestriction.reason} »` : ''}
             </div>
 
-            <div className="grid grid-cols-2 gap-2 mb-4">
+            {canAct && (            <div className="grid grid-cols-2 gap-2 mb-4">
               {u.is_blocked || banned ? (
                 <button onClick={() => onAction({ kind: 'unban', ids: [id] })} className="col-span-2 py-3 rounded-xl bg-emerald-500 text-white text-sm font-bold">Réhabiliter le compte</button>
               ) : (
                 <>
                   <button onClick={() => onAction({ kind: 'suspend', ids: [id] })} className="py-3 rounded-xl bg-orange-100 text-orange-800 text-sm font-bold">Suspendre</button>
-                  <button onClick={() => onAction({ kind: 'block', ids: [id] })} className="py-3 rounded-xl bg-red-100 text-red-700 text-sm font-bold">Bloquer</button>
+                  {canBlock && <button onClick={() => onAction({ kind: 'block', ids: [id] })} className="py-3 rounded-xl bg-red-100 text-red-700 text-sm font-bold">Bloquer</button>}
                 </>
               )}
               <button onClick={() => onAction({ kind: 'logout', ids: [id] })} className="col-span-2 py-2.5 rounded-xl bg-white border border-slate-200 text-slate-600 text-xs font-bold">Forcer la déconnexion</button>
-            </div>
+            </div>)}
 
             <div className="grid grid-cols-3 gap-2 mb-4">
               {[
@@ -671,11 +696,11 @@ function UserDrawer({ id, version, rpc, onClose, onAction, onLift }: { id: strin
                         {r ? `Désactivé${r.expires_at ? ` jusqu'au ${new Date(r.expires_at).toLocaleDateString('fr-FR')}` : ''}${r.reason ? ` · ${r.reason}` : ''}` : 'Autorisé'}
                       </p>
                     </div>
-                    {r ? (
+                    {canAct && (r ? (
                       <button onClick={() => onLift(id, f.id)} className="px-3 py-2 rounded-lg bg-emerald-500 text-white text-xs font-bold">Rétablir</button>
                     ) : (
                       <button onClick={() => onAction({ kind: 'restrict', ids: [id], feature: f.id })} className="px-3 py-2 rounded-lg bg-red-50 text-red-600 border border-red-200 text-xs font-bold">Désactiver</button>
-                    )}
+                    ))}
                   </div>
                 )
               })}

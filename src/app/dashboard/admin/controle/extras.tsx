@@ -12,6 +12,7 @@ export type Ctx = {
   version: number
   bump: () => void
   adminId: string
+  perms: string[]
 }
 
 const fmt = (n: unknown) => Math.round(Number(n) || 0).toLocaleString('fr-FR')
@@ -58,7 +59,7 @@ export function MoneyTab({ rpc, flash, openUser, version, bump }: Ctx) {
   const [eco, setEco] = useState<any>(null)
   const [simRate, setSimRate] = useState('')
   const [capForm, setCapForm] = useState({ source: 'roue', kind: 'coins', max: '' })
-  const [limits, setLimits] = useState({ user: '', global: '', auto: '' })
+  const [limits, setLimits] = useState({ user: '', global: '', auto: '', dual: '' })
 
   useEffect(() => {
     ;(async () => {
@@ -68,7 +69,13 @@ export function MoneyTab({ rpc, flash, openUser, version, bump }: Ctx) {
         setLedger(lg)
         setEco(ec)
         setSimRate(String(tr?.liabilities?.coin_rate ?? 0.3))
-        setLimits({ user: String(ec?.limit_user_daily || ''), global: String(ec?.limit_global_daily || ''), auto: String(ec?.auto_hold_score || '') })
+        setLimits({ user: String(ec?.limit_user_daily || ''), global: String(ec?.limit_global_daily || ''), auto: String(ec?.auto_hold_score || ''), dual: '' })
+        try {
+          const pol = await rpc('control_withdrawal_policy')
+          setLimits((l) => ({ ...l, dual: String(pol?.threshold || '') }))
+        } catch {
+          /* double validation non installée */
+        }
       } catch (e) {
         flash((e as Error).message, false)
       }
@@ -224,7 +231,7 @@ export function MoneyTab({ rpc, flash, openUser, version, bump }: Ctx) {
       </Card>
 
       <Card title="Limites de retrait et gel automatique">
-        {([['user', 'Max par utilisateur et par jour (F)', limits.user, 'user_daily'], ['global', 'Max pour tous les utilisateurs par jour (F)', limits.global, 'global_daily'], ['auto', 'Geler les retraits d\'un compte dont le score dépasse', limits.auto, 'auto_hold_score']] as [string, string, string, string][]).map(([k, label, val, key]) => (
+        {([['user', 'Max par utilisateur et par jour (F)', limits.user, 'user_daily'], ['global', 'Max pour tous les utilisateurs par jour (F)', limits.global, 'global_daily'], ['auto', 'Geler les retraits d\'un compte dont le score dépasse', limits.auto, 'auto_hold_score'], ['dual', 'Double validation des retraits à partir de (F)', limits.dual, 'dual_approval']] as [string, string, string, string][]).map(([k, label, val, key]) => (
           <div key={k} className="mb-3">
             <label className="block text-[11px] font-bold text-slate-500 mb-1">{label} <span className="font-normal">(0 = désactivé)</span></label>
             <div className="flex gap-2">
@@ -252,10 +259,20 @@ export function MoneyTab({ rpc, flash, openUser, version, bump }: Ctx) {
 export function WithdrawalsTab({ rpc, flash, openUser, version, bump, adminId }: Ctx) {
   const [rows, setRows] = useState<any[] | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
+  const [approvals, setApprovals] = useState<Record<string, any[]>>({})
+  const [threshold, setThreshold] = useState(0)
 
   const load = useCallback(async () => {
     try {
-      setRows((await rpc('control_withdrawal_queue', { p_limit: 80 })) || [])
+      const list: any[] = (await rpc('control_withdrawal_queue', { p_limit: 80 })) || []
+      setRows(list)
+      try {
+        setApprovals((await rpc('control_withdrawal_approvals', { p_ids: list.map((x) => x.id) })) || {})
+        const pol = await rpc('control_withdrawal_policy')
+        setThreshold(Number(pol?.threshold) || 0)
+      } catch {
+        /* double validation non installée */
+      }
     } catch (e) {
       flash((e as Error).message, false)
       setRows([])
@@ -269,9 +286,15 @@ export function WithdrawalsTab({ rpc, flash, openUser, version, bump, adminId }:
     if (!confirm(`${action === 'approve' ? 'Approuver' : 'Rejeter et rembourser'} le retrait de ${fmt(w.amount)} F de ${w.full_name || 'cet utilisateur'} ?`)) return
     setBusy(w.id)
     try {
-      const data = await rpc('admin_process_withdrawal', { p_withdrawal_id: w.id, p_admin_id: adminId, p_action: action })
+      let data: any
+      try {
+        data = await rpc('control_withdrawal_decide', { p_id: w.id, p_action: action })
+      } catch {
+        // partie 3 non installée : ancien traitement direct
+        data = await rpc('admin_process_withdrawal', { p_withdrawal_id: w.id, p_admin_id: adminId, p_action: action })
+      }
       if (data && data.success === false) throw new Error(data.error)
-      flash(action === 'approve' ? 'Retrait approuvé' : 'Retrait rejeté et remboursé')
+      flash(data?.final === false ? data.message : action === 'approve' ? 'Retrait approuvé' : 'Retrait rejeté et remboursé')
       bump()
     } catch (e) {
       flash((e as Error).message, false)
@@ -304,6 +327,9 @@ export function WithdrawalsTab({ rpc, flash, openUser, version, bump, adminId }:
                 <p className="text-lg font-black text-slate-900">{fmt(w.amount)} F</p>
                 <p className="text-[11px] text-slate-500">{w.method || '—'} · {w.phone || 'pas de numéro'} · {ago(w.created_at)}</p>
                 <p className="text-[11px] text-slate-400">Solde restant : {fmt(w.user_balance)} F</p>
+                {threshold > 0 && Number(w.amount) >= threshold && (
+                  <p className="text-[11px] font-bold text-amber-700 mt-1">🔐 Double validation · {(approvals[w.id] || []).length}/2{(approvals[w.id] || []).length > 0 ? ` (${approvals[w.id].map((a: any) => a.name).join(', ')})` : ''}</p>
+                )}
               </div>
             </div>
             {w.reasons.length > 0 && (
@@ -313,7 +339,7 @@ export function WithdrawalsTab({ rpc, flash, openUser, version, bump, adminId }:
             )}
             <div className="grid grid-cols-2 gap-2 mt-4">
               <button disabled={busy === w.id} onClick={() => process(w, 'reject')} className="py-3 rounded-lg bg-red-50 text-red-600 border border-red-200 text-xs font-bold disabled:opacity-50">Rejeter</button>
-              <button disabled={busy === w.id} onClick={() => process(w, 'approve')} className="py-3 rounded-lg bg-emerald-500 text-white text-xs font-bold disabled:opacity-50">Approuver</button>
+              <button disabled={busy === w.id || (approvals[w.id] || []).some((a: any) => a.id === adminId)} onClick={() => process(w, 'approve')} className="py-3 rounded-lg bg-emerald-500 text-white text-xs font-bold disabled:opacity-50">{(approvals[w.id] || []).some((a: any) => a.id === adminId) ? 'Validé par toi' : 'Approuver'}</button>
             </div>
             <button onClick={() => freeze(w)} className="w-full mt-2 py-2 rounded-lg text-[11px] font-bold text-slate-500 border border-slate-200">Geler les retraits de ce compte</button>
           </div>

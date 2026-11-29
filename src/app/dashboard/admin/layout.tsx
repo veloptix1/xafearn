@@ -11,6 +11,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const pathname = usePathname()
   const [loading, setLoading] = useState(true)
   const [isAdmin, setIsAdmin] = useState(false)
+  const [staffOnly, setStaffOnly] = useState(false)
 
   useEffect(() => {
     async function checkAdmin() {
@@ -19,6 +20,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
       const { data: profile } = await supabase.from('profiles').select('*').eq('id', user.id).single()
       if (!profile || (profile.role !== 'admin' && !profile.is_admin)) {
+        // équipe (finance / modération / support) : accès à la tour de contrôle uniquement
+        const { data: mine } = await supabase.rpc('control_my_perms')
+        if (mine && Array.isArray(mine.perms) && mine.perms.length > 0 && window.location.pathname.startsWith('/dashboard/admin/controle')) {
+          setStaffOnly(true)
+          setLoading(false)
+          return
+        }
         return router.push('/dashboard')
       }
       setIsAdmin(true)
@@ -28,6 +36,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   }, [router, supabase])
 
   if (loading) return <div className="p-20 text-center text-slate-500">Chargement...</div>
+  if (staffOnly) return <>{children}</>
   if (!isAdmin) return null
 
   const tabs = [

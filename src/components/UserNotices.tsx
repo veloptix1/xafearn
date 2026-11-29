@@ -54,12 +54,12 @@ export default function UserNotices() {
     } catch {}
   }
 
-  const items: { id: string; tone: string; title: string; text?: string }[] = []
+  const items: { id: string; tone: string; title: string; text?: string; href?: string }[] = []
   for (const a of notices.announcements || []) items.push({ id: `a-${a.id}`, tone: TONES[a.level] || TONES.info, title: a.title, text: a.message })
   const restricted = (notices.restrictions || []).map((r) => LABELS[r.feature] || r.feature)
   if (restricted.length > 0) {
     const reason = (notices.restrictions || []).find((r) => r.reason)?.reason
-    items.push({ id: `r-${restricted.join('')}`, tone: TONES.restriction, title: `Désactivé sur ton compte : ${restricted.join(', ')}`, text: reason ? `Motif : ${reason}` : 'Contacte le support si tu penses que c\'est une erreur.' })
+    items.push({ id: `r-${restricted.join('')}`, tone: TONES.restriction, title: `Désactivé sur ton compte : ${restricted.join(', ')}`, text: reason ? `Motif : ${reason}` : 'Contacte le support si tu penses que c\'est une erreur.', href: '/dashboard/support?c=contestation' })
   }
   const off = (notices.global_off || []).map((f) => LABELS[f] || f)
   if (off.length > 0) items.push({ id: `g-${off.join('')}`, tone: TONES.warning, title: `Temporairement indisponible : ${off.join(', ')}` })
@@ -74,6 +74,7 @@ export default function UserNotices() {
           <div className="flex-1 min-w-0">
             <p className="text-xs font-black">{i.title}</p>
             {i.text && <p className="text-[11px] opacity-90 leading-snug">{i.text}</p>}
+            {i.href && <a href={i.href} className="inline-block mt-1 text-[11px] font-black underline">Contester ›</a>}
           </div>
           <button onClick={() => dismiss(i.id)} aria-label="Fermer" className="shrink-0 w-7 h-7 rounded-full bg-black/20 text-sm">✕</button>
         </div>
