@@ -118,6 +118,20 @@ export default function BonusPage() {
 
   if (loading) return <div className="min-h-screen flex items-center justify-center bg-slate-50"><div className="w-8 h-8 border-4 border-emerald-200 border-t-emerald-500 rounded-full animate-spin"></div></div>
 
+  // Le bonus parrainage gratuit est réservé aux membres Premium
+  if (profile && !profile.is_premium) return (
+    <main className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+      <div className="max-w-sm text-center">
+        <div className="w-20 h-20 mx-auto bg-amber-100 rounded-3xl flex items-center justify-center text-4xl mb-5">🔒</div>
+        <h1 className="text-2xl font-black text-slate-900 mb-2">Réservé aux membres Premium</h1>
+        <p className="text-sm text-slate-500 mb-6">Le bonus parrainage gratuit est réservé aux comptes Premium. Active ton compte pour gagner de l&apos;argent à chaque filleul.</p>
+        <Link href="/dashboard/activation" className="block w-full py-4 bg-slate-900 text-white font-bold rounded-xl mb-3">Devenir Premium</Link>
+        <Link href="/dashboard" className="block text-sm font-bold text-slate-500">Retour</Link>
+      </div>
+    </main>
+  )
+
+
   const progress = conditions ? Math.min((conditions.available_earnings / conditions.min_withdrawal) * 100, 100) : 0
   const remaining = conditions ? Math.max(conditions.min_withdrawal - conditions.available_earnings, 0) : 0
   const currentCountry = PAYS.find(p => p.code === withdrawForm.country) || PAYS[0]
