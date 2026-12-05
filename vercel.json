@@ -5,7 +5,7 @@
   "redirects": [
     {
       "source": "/xafearn.apk",
-      "destination": "https://github.com/veloptix1/xafearn-app/releases/latest/download/xafearn.apk",
+      "destination": "/telecharger",
       "permanent": false
     }
   ]
