@@ -63,15 +63,24 @@ export function hasWebhookSecret(req: Request) {
 
 /** Webhook LeekPay : signature HMAC-SHA256 du corps (en-tête x-leekpay-signature) ou ?token=<secret>. */
 export function isLeekPayAuthentic(req: Request, rawBody: string) {
+  // Signature V2 de LeekPay : en-tête « t=<timestamp>,v1=<hmac> », HMAC-SHA256 de "<timestamp>.<corps brut>"
+  // avec le secret webhook (whsec_…). L'ancienne signature est dépréciée et n'est plus acceptée.
   const secret = process.env.LEEKPAY_WEBHOOK_SECRET
-  if (!secret) return false // on refuse tout tant que le secret n'est pas configuré
-  const sig = req.headers.get('x-leekpay-signature')
-  if (sig) {
-    const expected = createHmac('sha256', secret).update(rawBody).digest('hex')
-    return safeEqual(sig.replace(/^sha256=/i, ''), expected)
+  if (!secret) return false
+  const header = req.headers.get('x-leekpay-signature-v2') || ''
+  if (!header) return false
+  const parts: Record<string, string> = {}
+  for (const part of header.split(',')) {
+    const i = part.indexOf('=')
+    if (i > 0) parts[part.slice(0, i).trim()] = part.slice(i + 1).trim()
   }
-  const token = new URL(req.url).searchParams.get('token') || ''
-  return safeEqual(token, secret)
+  const t = parts['t']
+  const v1 = parts['v1']
+  if (!t || !v1) return false
+  // Refuse les messages trop anciens (rejeux)
+  if (Math.abs(Date.now() / 1000 - Number(t)) > 300) return false
+  const expected = createHmac('sha256', secret).update(`${t}.${rawBody}`).digest('hex')
+  return safeEqual(v1, expected)
 }
 
 export function escapeHtml(value: unknown) {
