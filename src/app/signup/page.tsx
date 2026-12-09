@@ -84,6 +84,7 @@ function SignupForm() {
       }
     }
 
+    sessionStorage.setItem('xa_post_signup', '1')
     setSuccess(true)
     setLoading(false)
   }
@@ -92,14 +93,10 @@ function SignupForm() {
     return (
       <main className="min-h-screen flex items-center justify-center p-6 bg-slate-50">
         <div className="text-center bg-white border border-slate-200 p-10 rounded-3xl max-w-md shadow-sm">
-          <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-4">
-            <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>
-          </div>
-          <h2 className="text-2xl font-bold mb-2 text-slate-900">Vérifie tes emails</h2>
-          <p className="text-slate-500 text-sm mb-6">Un lien de confirmation a été envoyé à <strong className="text-slate-900">{email}</strong>. Clique dessus pour activer ton compte.</p>
-          <Link href="/login" className="block w-full py-3 bg-sky-500 text-white font-bold rounded-xl hover:bg-sky-400 transition">
-            Aller à la connexion
-          </Link>
+          <img src="/logo.png" alt="XAFEARN" className="w-16 h-16 rounded-2xl mx-auto mb-5 shadow" />
+          <h2 className="text-2xl font-black mb-2 text-slate-900">Ton compte est créé</h2>
+          <p className="text-slate-500 text-sm mb-8">Pour continuer, télécharge l&apos;application XAFEARN. Tout se passe dans l&apos;app.</p>
+          <Link href="/telecharger" className="block w-full py-4 bg-gradient-to-r from-sky-500 to-indigo-600 text-white font-black rounded-2xl shadow-lg shadow-sky-500/30">Télécharger l&apos;application</Link>
         </div>
       </main>
     )

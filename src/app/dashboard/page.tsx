@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import NotificationBell from '@/components/NotificationBell'
 import WelcomePopup from '@/components/WelcomePopup'
+import WebPopupGate from '@/components/WebPopupGate'
 import BottomNav from '@/components/BottomNav'
 
 export default function DashboardPage() {
@@ -72,7 +73,7 @@ export default function DashboardPage() {
 
   return (
     <main className="min-h-screen bg-slate-50 pb-24">
-      <WelcomePopup />
+      <WebPopupGate><WelcomePopup /></WebPopupGate>
 
       {showReferralPopup && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[150] w-[calc(100%-2rem)] max-w-sm animate-in slide-in-from-bottom-4 fade-in duration-300">
