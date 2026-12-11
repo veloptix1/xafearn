@@ -2,7 +2,8 @@
 // Variables d'environnement (Vercel) :
 //   MONEYFUSION_API_URL     : lien API de création de paiement (tableau de bord MoneyFusion)
 //   MONEYFUSION_VERIFY_URL  : lien de vérification de l'état d'un paiement (à confirmer dans la doc)
-export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://getagriculture.store'
+// Adresse canonique (www) : évite la redirection 308 qui casse les requêtes POST et le webhook
+export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.getagriculture.store'
 
 /** Vérification auprès de MoneyFusion : on ne croit jamais un webhook seul. */
 export async function verifyWithMoneyFusion(token: string): Promise<{ paid: boolean; amount: number } | null> {

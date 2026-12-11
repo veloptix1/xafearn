@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server'
+import { jsonCors, optionsCors } from '@/lib/cors'
 import { getRequestUser, adminClient } from '@/lib/api-auth'
 import { verifyWithMoneyFusion } from '@/lib/moneyfusion'
 
@@ -6,7 +6,7 @@ import { verifyWithMoneyFusion } from '@/lib/moneyfusion'
 export async function POST(req: Request) {
   try {
     const ctx = await getRequestUser(req)
-    if (!ctx) return NextResponse.json({ error: 'Non connecté' }, { status: 401 })
+    if (!ctx) return jsonCors({ error: 'Non connecté' }, { status: 401 })
     const supabase = adminClient()
     const { data: pending } = await supabase.from('mf_payments').select('token, amount').eq('user_id', ctx.user.id).eq('status', 'pending').limit(5)
     let credited = 0
@@ -16,9 +16,14 @@ export async function POST(req: Request) {
       const { data } = await supabase.rpc('mf_mark_paid', { p_token: p.token, p_amount: v.amount })
       if (data?.success) credited++
     }
-    return NextResponse.json({ success: true, credited })
+    return jsonCors({ success: true, credited })
   } catch (error) {
     console.error('MoneyFusion check:', error)
-    return NextResponse.json({ error: 'Erreur serveur' }, { status: 500 })
+    return jsonCors({ error: 'Erreur serveur' }, { status: 500 })
   }
+}
+
+// Pré-vérification CORS envoyée par le navigateur (ou l'app) avant la requête réelle
+export async function OPTIONS() {
+  return optionsCors()
 }
