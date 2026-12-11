@@ -18,7 +18,7 @@ export async function POST(req: Request) {
       total = Math.round(Number(data?.value) || 0)
     } else if (kind === 'recharge') {
       total = Math.round(Number(body?.amount))
-      if (!(total >= 500 && total <= 500000)) return NextResponse.json({ error: 'Montant entre 500 et 500 000 FCFA.' }, { status: 400 })
+      if (!(total >= 100 && total <= 500000)) return NextResponse.json({ error: 'Montant entre 100 et 500 000 FCFA.' }, { status: 400 })
     } else {
       return NextResponse.json({ error: 'Type de paiement inconnu.' }, { status: 400 })
     }
@@ -29,7 +29,7 @@ export async function POST(req: Request) {
     if (prov?.value?.enabled === false) return NextResponse.json({ error: 'Ce moyen de paiement est indisponible pour le moment.' }, { status: 503 })
 
     const apiUrl = process.env.MONEYFUSION_API_URL
-    if (!apiUrl) return NextResponse.json({ error: 'Paiement indisponible pour le moment.' }, { status: 503 })
+    if (!apiUrl) return NextResponse.json({ error: 'MoneyFusion n\'est pas encore configuré sur le serveur (variable MONEYFUSION_API_URL absente).' }, { status: 503 })
 
     const { data: profile } = await supabase.from('profiles').select('full_name, phone').eq('id', ctx.user.id).single()
     const ref = `XAF-${kind === 'activation' ? 'ACT' : 'REC'}-${Date.now()}`
