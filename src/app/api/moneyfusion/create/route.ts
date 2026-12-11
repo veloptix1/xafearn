@@ -24,6 +24,10 @@ export async function POST(req: Request) {
     }
     if (total < 100) return NextResponse.json({ error: 'Montant invalide.' }, { status: 500 })
 
+    // Interrupteur admin : si MoneyFusion est désactivé, le serveur refuse (même si l'écran est ouvert)
+    const { data: prov } = await supabase.from('economy_settings').select('value').eq('key', 'pay_moneyfusion').maybeSingle()
+    if (prov?.value?.enabled === false) return NextResponse.json({ error: 'Ce moyen de paiement est indisponible pour le moment.' }, { status: 503 })
+
     const apiUrl = process.env.MONEYFUSION_API_URL
     if (!apiUrl) return NextResponse.json({ error: 'Paiement indisponible pour le moment.' }, { status: 503 })
 
