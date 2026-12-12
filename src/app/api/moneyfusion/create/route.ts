@@ -47,13 +47,26 @@ export async function POST(req: Request) {
         webhook_url: `${SITE_URL}/api/moneyfusion/webhook`,
       }),
     })
-    const j: any = await r.json().catch(() => null)
-    if (!r.ok || !j?.statut || !j?.token || !j?.url) {
-      return jsonCors({ error: j?.message || 'Création du paiement refusée.' }, { status: 502 })
+    const raw = await r.text()
+    let j: any = null
+    try { j = JSON.parse(raw) } catch { j = null }
+    // Journal sans valeurs sensibles : seulement les noms des champs reçus
+    console.log('MoneyFusion create: http', r.status, 'champs', j ? Object.keys(j).join(',') : 'non-JSON')
+
+    // Lecture tolérante : la forme exacte de la réponse peut varier
+    const url: string | undefined = j?.url ?? j?.data?.url ?? j?.payment_url ?? j?.lien ?? undefined
+    let token: string | undefined = j?.token ?? j?.data?.token ?? j?.tokenPay ?? undefined
+    if (!token && url) {
+      const m = url.match(/\/([A-Za-z0-9_-]{8,})\/(pay|payment)?\/?$/) || url.match(/\/payment\/([A-Za-z0-9_-]{8,})/)
+      if (m) token = m[1]
+    }
+    const ok = r.ok && !!url && !!token && (j?.statut !== false)
+    if (!ok) {
+      return jsonCors({ error: j?.message || 'MoneyFusion a refusé la création du paiement. Réessaie dans un instant.' }, { status: 502 })
     }
 
-    await supabase.from('mf_payments').insert({ user_id: ctx.user.id, token: j.token, amount: total, kind })
-    return jsonCors({ success: true, url: j.url })
+    await supabase.from('mf_payments').insert({ user_id: ctx.user.id, token, amount: total, kind })
+    return jsonCors({ success: true, url })
   } catch (error) {
     console.error('MoneyFusion create:', error)
     return jsonCors({ error: 'Erreur serveur' }, { status: 500 })
