@@ -32,6 +32,14 @@ export async function POST(req: Request) {
     if (!apiUrl) return jsonCors({ error: 'MoneyFusion n\'est pas encore configuré sur le serveur (variable MONEYFUSION_API_URL absente).' }, { status: 503 })
 
     const { data: profile } = await supabase.from('profiles').select('full_name, phone').eq('id', ctx.user.id).single()
+    // Infos saisies par le membre dans le formulaire (prioritaires), sinon celles du profil
+    const saisieTel = String(body?.numeroSend ?? '').replace(/\D/g, '')
+    const saisieNom = String(body?.nomclient ?? '').trim()
+    const phoneDigits = saisieTel || String(profile?.phone || '').replace(/\D/g, '')
+    const nomClient = saisieNom.length >= 3 ? saisieNom : ((profile?.full_name || '').trim() || 'Membre XAFEARN')
+    if (phoneDigits.length < 8) {
+      return jsonCors({ error: 'Ajoute ton numéro de téléphone dans ton profil avant de payer.' }, { status: 400 })
+    }
     const ref = `XAF-${kind === 'activation' ? 'ACT' : 'REC'}-${Date.now()}`
 
     const r = await fetch(apiUrl, {
@@ -41,8 +49,8 @@ export async function POST(req: Request) {
         totalPrice: total,
         article: [{ [kind === 'activation' ? 'Activation Premium' : 'Recharge XAFEARN']: total }],
         personal_Info: [{ userId: ctx.user.id, orderId: ref }],
-        numeroSend: profile?.phone || '',
-        nomclient: profile?.full_name || 'Membre XAFEARN',
+        numeroSend: phoneDigits,
+        nomclient: nomClient,
         return_url: `${SITE_URL}/dashboard`,
         webhook_url: `${SITE_URL}/api/moneyfusion/webhook`,
       }),
@@ -66,7 +74,7 @@ export async function POST(req: Request) {
       const type = r.headers.get('content-type') || 'inconnu'
       const champs = j ? Object.keys(j).join(', ') : 'aucun (réponse non JSON)'
       const detail = `MoneyFusion (HTTP ${r.status}, ${type}) : ${champs}`
-      return jsonCors({ error: j?.message ? String(j.message) : detail }, { status: 502 })
+      return jsonCors({ error: j?.message ? 'MoneyFusion a refusé les données : ' + String(j.message) : detail }, { status: 502 })
     }
 
     await supabase.from('mf_payments').insert({ user_id: ctx.user.id, token, amount: total, kind })
