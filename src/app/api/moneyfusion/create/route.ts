@@ -62,7 +62,11 @@ export async function POST(req: Request) {
     }
     const ok = r.ok && !!url && !!token && (j?.statut !== false)
     if (!ok) {
-      return jsonCors({ error: j?.message || 'MoneyFusion a refusé la création du paiement. Réessaie dans un instant.' }, { status: 502 })
+      // Diagnostic sans aucun secret : code HTTP, type de réponse, noms des champs
+      const type = r.headers.get('content-type') || 'inconnu'
+      const champs = j ? Object.keys(j).join(', ') : 'aucun (réponse non JSON)'
+      const detail = `MoneyFusion (HTTP ${r.status}, ${type}) : ${champs}`
+      return jsonCors({ error: j?.message ? String(j.message) : detail }, { status: 502 })
     }
 
     await supabase.from('mf_payments').insert({ user_id: ctx.user.id, token, amount: total, kind })
