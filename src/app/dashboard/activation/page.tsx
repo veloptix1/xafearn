@@ -4,10 +4,13 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
+import MoneyFusionCheckout from '@/components/MoneyFusionCheckout'
 
 export default function ActivationPage() {
   const supabase = createClient()
   const router = useRouter()
+  const [mfOn, setMfOn] = useState(false)
+  useEffect(() => { createClient().rpc('get_payment_providers').then(({ data }: any) => setMfOn(data ? !!data.moneyfusion : false)) }, [])
   const [loading, setLoading] = useState(true)
   const [processing, setProcessing] = useState(false)
   const [profile, setProfile] = useState<any>(null)
@@ -132,22 +135,29 @@ export default function ActivationPage() {
           ) : (
             <div className="space-y-2">
               {/* BOUTON SOLDE */}
+              {!mfOn && (
               <button onClick={activateWithBalance} disabled={processing || (profile?.balance || 0) < price} className="w-full py-4 bg-slate-900 text-white font-bold rounded-xl shadow-md disabled:opacity-50">
                 Payer avec mon solde ({price.toLocaleString('fr-FR')} F)
               </button>
+              )}
+              {mfOn && <MoneyFusionCheckout kind="activation" label="Payer et activer" />}
 
               {/* BOUTONS DE PAIEMENT EXTERNE SELON L'ADMIN */}
               {settings.provider !== 'disabled' && (
                 <>
+                  {!mfOn && (
                   {settings.leekEnabled && (
                     <button onClick={activateWithLeekPay} disabled={processing} className="w-full py-4 bg-sky-500 text-white font-bold rounded-xl shadow-md disabled:opacity-50">
                       Payer avec LeekPay
                     </button>
                   )}
+                  )}
                   {settings.soleasEnabled && (
+                    {!mfOn && (
                     <button onClick={activateWithSoleasPay} disabled={processing} className="w-full py-4 bg-indigo-600 text-white font-bold rounded-xl shadow-md disabled:opacity-50">
                       Payer avec SoleasPay
                     </button>
+                    )}
                   )}
                 </>
               )}
