@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/client'
 import NotificationBell from '@/components/NotificationBell'
 import WelcomePopup from '@/components/WelcomePopup'
 import WebPopupGate from '@/components/WebPopupGate'
+import DownloadAppBanner from '@/components/DownloadAppBanner'
 import BottomNav from '@/components/BottomNav'
 
 export default function DashboardPage() {
@@ -73,6 +74,7 @@ export default function DashboardPage() {
 
   return (
     <main className="min-h-screen bg-slate-50 pb-24">
+      <DownloadAppBanner />
       <WebPopupGate><WelcomePopup /></WebPopupGate>
 
       {showReferralPopup && (

@@ -85,6 +85,7 @@ function SignupForm() {
     }
 
     sessionStorage.setItem('xa_post_signup', '1')
+    localStorage.setItem('xa_need_app', '1')
     setSuccess(true)
     setLoading(false)
   }
